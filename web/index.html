@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Macro AI</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#fff; --panel:#f5f5f5; --text:#191919; --muted:#666; --line:#e2e2e2;
+  --series:#257de0; --good:#0aac23; --bad:#dc3c3d; --flat:#8a8a8a; --warn-bg:#fff4d6;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#191919;--panel:#242424;--text:#efefef;--muted:#9c9c9c;--line:#383838;
+        --series:#338ced;--warn-bg:#3a2f10;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.logo{font-weight:700;font-size:18px}
+nav{display:flex;gap:4px}
+nav a{padding:6px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:600}
+nav a.on{background:var(--panel);color:var(--text)}
+h1{font-size:22px;margin:4px 0}
+h2{font-size:15px;margin:22px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.sub,.note{color:var(--muted);font-size:13px}
+.banner{background:var(--warn-bg);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.tile{background:var(--panel);border-radius:10px;padding:12px 14px;border-left:4px solid var(--c)}
+.tile b{font-size:28px;display:block;line-height:1.1}
+.tile span{font-size:13px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--panel);border-radius:10px;padding:12px 14px}
+.stat b{font-size:24px;display:block;line-height:1.2}
+.stat span{font-size:13px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:12px;padding:2px 9px;
+  border-radius:999px;border:1px solid var(--c);white-space:nowrap}
+.chip i{color:var(--c);font-style:normal}
+.BUY{--c:var(--good)} .SELL{--c:var(--bad)} .HOLD{--c:var(--flat)}
+.pick{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pick small{color:var(--muted)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.row{cursor:pointer} tr.row:hover td{background:var(--panel)}
+.num{text-align:right;font-variant-numeric:tabular-nums} th.num{text-align:right}
+.up{color:var(--good)} .dn{color:var(--bad)}
+.meter{display:inline-block;width:56px;height:6px;background:var(--line);border-radius:3px;position:relative;vertical-align:middle;margin-left:6px}
+.meter u{position:absolute;left:0;top:0;bottom:0;background:var(--series);border-radius:3px}
+.meter s{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.detail td{background:var(--panel);padding:12px 14px}
+.detail ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
+.chart{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+  padding:3px 8px;font-size:12px;white-space:nowrap;display:none}
+.hide-s{display:table-cell}
+@media(max-width:620px){.hide-s{display:none}.tiles{gap:6px}.tile b{font-size:22px}}
+a.link{color:var(--series);cursor:pointer;text-decoration:none;font-weight:600}
+footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">Macro AI</div>
+    <nav id="nav">
+      <a href="#home" data-p="home">Home</a>
+      <a href="#dashboard" data-p="dashboard">Dashboard</a>
+      <a href="#score" data-p="score">ML Score</a>
+    </nav>
+  </header>
+  <div id="banners"></div>
+  <main id="view"></main>
+  <footer class="note">For learning and research. Not financial advice. Signals are statistical guesses that can be wrong; never invest money you cannot afford to lose.</footer>
+</div>
+<script src="data.js"></script>
+<script>
+const D = window.MACRO;
+const $ = s => document.querySelector(s);
+const inr = n => "₹" + Number(n).toLocaleString("en-IN", {maximumFractionDigits: 2});
+const pct = (n, d = 1) => (n * 100).toFixed(d) + "%";
+const sgn = n => (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+const ICON = {BUY: "▲", SELL: "▼", HOLD: "–"};
+const chip = s => `<span class="chip ${s}"><i>${ICON[s]}</i>${s}</span>`;
+const dfmt = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
+
+function banners() {
+  const m = D.meta, out = [];
+  if (m.source === "demo") out.push("DEMO DATA: simulated prices, not real. Run <code>python update.py</code> for live data.");
+  const age = (Date.now() - new Date(m.as_of)) / 864e5;
+  if (m.source === "live" && age > 5) out.push(`Prices are from ${dfmt(m.as_of)}. Run <code>python update.py</code> to refresh.`);
+  if (!D.report.signals_enabled) out.push("The model has no reliable edge right now, so every signal is HOLD.");
+  $("#banners").innerHTML = out.map(t => `<div class="banner">${t}</div>`).join("");
+}
+
+function spark(series, w = 90, h = 26) {
+  const v = series.slice(-30).map(p => p[1]), lo = Math.min(...v), hi = Math.max(...v);
+  const pts = v.map((x, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(h - 2 - (x - lo) / ((hi - lo) || 1) * (h - 4)).toFixed(1)}`).join(" ");
+  return `<svg width="${w}" height="${h}" role="img" aria-label="Last 30 days"><title>Last 30 days: ${inr(lo)} to ${inr(hi)}</title><polyline points="${pts}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+function bigChart(series, id) {
+  const W = 640, H = 180, p = 8, v = series.map(s => s[1]);
+  const lo = Math.min(...v), hi = Math.max(...v), x = i => p + i / (v.length - 1) * (W - 2 * p),
+        y = z => H - p - (z - lo) / ((hi - lo) || 1) * (H - p - 20);
+  const line = v.map((z, i) => `${x(i).toFixed(1)},${y(z).toFixed(1)}`).join(" ");
+  return `<div class="chart" id="${id}">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Last 90 days of closing price">
+      <line x1="${p}" x2="${W - p}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>
+      <line x1="${p}" x2="${W - p}" y1="${y(hi)}" y2="${y(hi)}" stroke="var(--line)"/>
+      <text x="${p}" y="${y(hi) - 3}" font-size="11" fill="var(--muted)">${inr(hi)}</text>
+      <text x="${p}" y="${y(lo) - 3}" font-size="11" fill="var(--muted)">${inr(lo)}</text>
+      <polyline points="${line}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <line class="xh" y1="${p}" y2="${H - p}" stroke="var(--muted)" stroke-dasharray="3 3" style="display:none"/>
+      <circle class="dot" r="4" fill="var(--series)" stroke="var(--bg)" stroke-width="2" style="display:none"/>
+    </svg><div class="tip"></div></div>`;
+}
+function wireChart(id, series) {
+  const box = document.getElementById(id), svg = box.querySelector("svg"), tip = box.querySelector(".tip"),
+        xh = svg.querySelector(".xh"), dot = svg.querySelector(".dot"), W = 640, H = 180, p = 8;
+  const v = series.map(s => s[1]), lo = Math.min(...v), hi = Math.max(...v);
+  svg.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(v.length - 1, Math.round((fx - p) / (W - 2 * p) * (v.length - 1))));
+    const cx = p + i / (v.length - 1) * (W - 2 * p), cy = H - p - (v[i] - lo) / ((hi - lo) || 1) * (H - p - 20);
+    xh.setAttribute("x1", cx); xh.setAttribute("x2", cx); xh.style.display = "";
+    dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.style.display = "";
+    tip.textContent = `${dfmt(series[i][0])}  ${inr(v[i])}`; tip.style.display = "block";
+    tip.style.left = Math.min(cx / W * r.width + 10, r.width - 150) + "px"; tip.style.top = "0px";
+  });
+  svg.addEventListener("mouseleave", () => { xh.style.display = dot.style.display = tip.style.display = "none"; });
+}
+
+const scored = () => D.stocks.filter(s => s.status === "scored").sort((a, b) => b.score - a.score);
+const tooNew = () => D.stocks.filter(s => s.status !== "scored");
+
+function home() {
+  const sc = scored(), by = k => sc.filter(s => s.signal === k), m = D.meta;
+  const list = (arr, empty) => arr.length ? arr.map(s => `<div class="pick"><div><b>${s.name}</b><br><small>${inr(s.price)} · ${s.why.slice(0, 2).join(" · ")}</small></div><div>${chip(s.signal)} <b style="margin-left:8px">${s.score}</b></div></div>`).join("") : `<p class="note">${empty}</p>`;
+  const nw = tooNew();
+  return `<h1>Today's call</h1>
+  <p class="sub">Based on the close of ${dfmt(m.as_of)}. Each signal looks ${m.horizon} trading days ahead, until about ${dfmt(m.valid_until)}. After that, refresh.</p>
+  <div class="tiles">
+    <div class="tile BUY"><b>${by("BUY").length}</b><span>${ICON.BUY} Buy</span></div>
+    <div class="tile HOLD"><b>${by("HOLD").length}</b><span>${ICON.HOLD} Hold</span></div>
+    <div class="tile SELL"><b>${by("SELL").length}</b><span>${ICON.SELL} Sell</span></div>
+  </div>
+  <h2>Buy candidates</h2>${list(by("BUY"), D.report.signals_enabled ? "Nothing looks attractive right now." : "Signals are off while the model has no reliable edge.")}
+  <h2>Sell or avoid</h2>${list(by("SELL"), D.report.signals_enabled ? "Nothing looks weak enough to sell." : "Signals are off while the model has no reliable edge.")}
+  ${nw.length ? `<p class="note" style="margin-top:18px">${nw.map(s => s.name).join(" and ")} ${nw.length > 1 ? "are" : "is"} too new to score yet (needs ${nw[0].need || 120} trading days of history).</p>` : ""}
+  <p class="note" style="margin-top:14px">How much to trust this: <a class="link" href="#score">${D.report.model}, ${D.report.verdict.toLowerCase()}</a></p>`;
+}
+
+function dashboard() {
+  const rows = scored().map((s, i) => `
+    <tr class="row" data-i="${i}">
+      <td><b>${s.name}</b></td>
+      <td class="num">${inr(s.price)}</td>
+      <td class="num hide-s ${s.chg5d >= 0 ? "up" : "dn"}">${sgn(s.chg5d)}</td>
+      <td class="hide-s">${spark(s.series)}</td>
+      <td class="num">${s.score}<span class="meter"><u style="width:${s.score}%"></u><s></s></span></td>
+      <td>${chip(s.signal)}</td>
+    </tr>
+    <tr class="detail" id="d${i}" style="display:none"><td colspan="6">
+      ${bigChart(s.series, "c" + i)}
+      <ul>${s.why.map(w => `<li>${w}</li>`).join("")}</ul>
+    </td></tr>`).join("");
+  const nw = tooNew().map(s => `<tr><td><b>${s.name}</b></td><td class="num">${s.price ? inr(s.price) : "-"}</td><td colspan="4" class="note">${s.status === "no_data" ? "No data returned" : `Too new to score: ${s.days} of ${s.need} trading days`}</td></tr>`).join("");
+  return `<h1>Dashboard</h1>
+  <p class="sub">Score = chance the stock closes higher in ${D.meta.horizon} trading days (50 is a coin flip). Tap a row for the chart.</p>
+  <table><thead><tr><th>Stock</th><th class="num">Price</th><th class="num hide-s">5 days</th><th class="hide-s">30 days</th><th class="num">Score</th><th>Signal</th></tr></thead>
+  <tbody>${rows}${nw}</tbody></table>`;
+}
+
+function score() {
+  const r = D.report, best = r.candidates.find(c => c.picked), base = pct(r.up_rate);
+  const hit = o => `${o.n.toLocaleString("en-IN")} calls`;
+  return `<h1>ML Score</h1>
+  <p class="sub">How good is the model? Tested on ${r.tested_rows.toLocaleString("en-IN")} past predictions it never saw, from ${dfmt(r.tested_from)} to ${dfmt(r.tested_to)}.</p>
+  <div class="stats">
+    <div class="stat"><span>Model chosen (best of ${r.candidates.length})</span><b>${r.model}</b><span>${r.verdict}</span></div>
+    <div class="stat"><span>Right about direction</span><b>${pct(best.accuracy)}</b><span>vs ${base} if you always guess "up"</span></div>
+    <div class="stat"><span>Ranking skill (AUC)</span><b>${best.auc.toFixed(3)}</b><span>0.500 is a coin flip; higher is better</span></div>
+    <div class="stat"><span>When it said BUY</span><b>${r.buy.hit === null ? "-" : pct(r.buy.hit)}</b><span>went up, over ${hit(r.buy)}. On an average day: ${base}</span></div>
+    <div class="stat"><span>When it said SELL</span><b>${r.sell.hit === null ? "-" : pct(r.sell.hit)}</b><span>went down, over ${hit(r.sell)}. On an average day: ${pct(1 - r.up_rate)}</span></div>
+  </div>
+  <h2>Models compared</h2>
+  <table><thead><tr><th>Model</th><th class="num">Accuracy</th><th class="num">Error (log loss)</th><th class="num">AUC</th></tr></thead><tbody>
+    ${r.candidates.map(c => `<tr><td>${c.name}${c.picked ? " ✓" : ""}</td><td class="num">${pct(c.accuracy)}</td><td class="num">${c.logloss.toFixed(4)}</td><td class="num">${c.auc.toFixed(3)}</td></tr>`).join("")}
+    <tr><td class="note">Always guess "up"</td><td class="num note">${pct(r.baseline.accuracy)}</td><td class="num note">${r.baseline.logloss.toFixed(4)}</td><td class="num note">0.500</td></tr>
+  </tbody></table>
+  <p class="note">Lower error is better; the model with the lowest error is used. BUY fires at a score of ${(r.buy_at * 100).toFixed(0)} or more, SELL at ${(r.sell_at * 100).toFixed(0)} or less.</p>
+  <h2>How to read this</h2>
+  <ul class="note"><li>Markets are very noisy. A model that is right 53-56% of the time is doing well; 70% would be suspicious.</li>
+  <li>Every test used only the past to predict the future (walk-forward), with a ${D.meta.horizon}-day gap so no answer leaks in.</li>
+  <li>The model was picked using these same tests, so the numbers are slightly optimistic. Past results do not promise future ones.</li></ul>`;
+}
+
+function route() {
+  if (!D) { $("#view").innerHTML = "<h1>No data yet</h1><p>Run <code>python update.py</code> in the project folder, then reload this page.</p>"; return; }
+  const p = (location.hash || "#home").slice(1), pages = {home, dashboard, score};
+  const page = pages[p] ? p : "home";
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.p === page));
+  $("#view").innerHTML = pages[page]();
+  if (page === "dashboard") {
+    const sc = scored();
+    document.querySelectorAll("tr.row").forEach(tr => tr.addEventListener("click", () => {
+      const i = tr.dataset.i, d = document.getElementById("d" + i), open = d.style.display === "none";
+      d.style.display = open ? "" : "none";
+      if (open && !d.dataset.w) { wireChart("c" + i, sc[i].series); d.dataset.w = 1; }
+    }));
+  }
+}
+if (D) banners();
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
